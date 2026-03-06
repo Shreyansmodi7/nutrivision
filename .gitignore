@@ -1,0 +1,59 @@
+# ───────── Python ─────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# ───────── Node / Frontend ─────────
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+*.local
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ───────── OS / Editor ─────────
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# ───────── ML / Large Files ─────────
+*.h5
+*.keras
+*.pt
+*.pth
+*.pkl
+*.ckpt
+*.pb
+
+# ───────── Database / Secrets ─────────
+*.env
+.env
+.env.*
+*.sqlite3
+
+# Keep the nutrition DB (small, needed at runtime)
+!backend/nutrition.db
+
+# Test coverage
+.coverage
+htmlcov/
+.pytest_cache/

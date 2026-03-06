@@ -1,0 +1,2 @@
+image_path,expected_food_name,expected_calories,expected_oil_grams,max_calorie_delta,max_oil_delta
+# Fill with at least 20 locally collected reference images for regression checks.
