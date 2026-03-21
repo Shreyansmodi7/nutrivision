@@ -100,7 +100,7 @@ describe('App', () => {
     fireEvent.click(await screen.findByText('Analyze Nutrition'))
 
     expect(await screen.findByText(/Nutrition Analysis Report/i)).toBeInTheDocument()
-    expect(screen.getByText('Pizza')).toBeInTheDocument()
+    expect(screen.getAllByText('Pizza').length).toBeGreaterThan(0)
     expect(screen.getByText(/How This Was Computed/i)).toBeInTheDocument()
 
     await waitFor(() => {

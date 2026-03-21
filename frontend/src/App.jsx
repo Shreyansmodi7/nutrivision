@@ -66,11 +66,155 @@ function LoadingSpinner() {
   )
 }
 
+// ============ Camera Capture Component ============
+function CameraCapture({ onCapture, onClose }) {
+  const videoRef = useRef(null)
+  const canvasRef = useRef(null)
+  const streamRef = useRef(null)
+  const [snapped, setSnapped] = useState(false)
+  const [snapDataUrl, setSnapDataUrl] = useState(null)
+  const [cameraError, setCameraError] = useState(null)
+  const [facingMode, setFacingMode] = useState('environment')
+
+  const startCamera = useCallback(async (facing) => {
+    // Stop any existing stream first
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(t => t.stop())
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } },
+      })
+      streamRef.current = stream
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream
+      }
+    } catch (err) {
+      setCameraError(`Camera access denied or not available: ${err.message}`)
+    }
+  }, [])
+
+  useEffect(() => {
+    startCamera(facingMode)
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(t => t.stop())
+      }
+    }
+  }, [facingMode, startCamera])
+
+  const handleSnap = () => {
+    const video = videoRef.current
+    const canvas = canvasRef.current
+    if (!video || !canvas) return
+    canvas.width = video.videoWidth || 640
+    canvas.height = video.videoHeight || 480
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92)
+    setSnapDataUrl(dataUrl)
+    setSnapped(true)
+    // Pause stream while reviewing
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(t => (t.enabled = false))
+    }
+  }
+
+  const handleRetake = () => {
+    setSnapped(false)
+    setSnapDataUrl(null)
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(t => (t.enabled = true))
+    }
+  }
+
+  const handleUse = () => {
+    const canvas = canvasRef.current
+    canvas.toBlob(
+      (blob) => {
+        const file = new File([blob], `camera_snap_${Date.now()}.jpg`, { type: 'image/jpeg' })
+        onCapture(file)
+        onClose()
+      },
+      'image/jpeg',
+      0.92
+    )
+  }
+
+  const flipCamera = () => {
+    setFacingMode(f => (f === 'environment' ? 'user' : 'environment'))
+  }
+
+  return (
+    <div className="camera-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="camera-modal-inner">
+        <div className="camera-header">
+          <span className="camera-title">📷 Take a Photo</span>
+          <button className="camera-close-btn" onClick={onClose}>✕</button>
+        </div>
+
+        {cameraError ? (
+          <div className="camera-error">
+            <div className="camera-error-icon">🚫</div>
+            <div className="camera-error-text">{cameraError}</div>
+            <div className="camera-error-hint">Allow camera permission and reload, or use file upload instead.</div>
+          </div>
+        ) : (
+          <>
+            <div className="camera-viewport">
+              {snapped ? (
+                <img src={snapDataUrl} alt="Captured" className="camera-snap-preview" />
+              ) : (
+                <video
+                  ref={videoRef}
+                  className="camera-video"
+                  autoPlay
+                  playsInline
+                  muted
+                />
+              )}
+              {!snapped && <div className="camera-frame-overlay" />}
+            </div>
+            <canvas ref={canvasRef} style={{ display: 'none' }} />
+
+            <div className="camera-controls">
+              {snapped ? (
+                <>
+                  <button className="camera-btn secondary" onClick={handleRetake}>
+                    🔄 Retake
+                  </button>
+                  <button className="camera-btn primary" onClick={handleUse}>
+                    ✅ Use Photo
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button className="camera-btn icon-btn" onClick={flipCamera} title="Flip camera">
+                    🔁
+                  </button>
+                  <button className="camera-snap-btn" onClick={handleSnap}>
+                    <span className="snap-ring" />
+                  </button>
+                  <button className="camera-btn icon-btn" onClick={onClose} title="Cancel">
+                    ✕
+                  </button>
+                </>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // ============ Image Upload Component ============
 function ImageUpload({ onAnalyze }) {
   const [preview, setPreview] = useState(null)
   const [file, setFile] = useState(null)
   const [dragover, setDragover] = useState(false)
+  const [activeTab, setActiveTab] = useState('file') // 'file' | 'camera'
+  const [showCamera, setShowCamera] = useState(false)
   const fileInput = useRef(null)
 
   const handleFile = useCallback((f) => {
@@ -101,19 +245,40 @@ function ImageUpload({ onAnalyze }) {
     if (fileInput.current) fileInput.current.value = ''
   }
 
+  const handleCameraCapture = (capturedFile) => {
+    handleFile(capturedFile)
+    setActiveTab('file')
+  }
+
   return (
     <div className="upload-section">
       <h1 className="upload-title">
         Analyze Your <span className="gradient-text">Food's Nutrition</span>
       </h1>
       <p className="upload-subtitle">
-        Upload a photo of your food and our AI-powered CNN model will analyze
-        its calories, nutritional value, oil content, and classify it as healthy or unhealthy.
+        Upload a photo or take one with your camera — our AI-powered CNN will analyze
+        calories, nutritional value, oil content, and classify it as healthy or unhealthy.
       </p>
+
+      {/* Mode tabs */}
+      <div className="upload-mode-tabs">
+        <button
+          className={`mode-tab ${activeTab === 'file' ? 'active' : ''}`}
+          onClick={() => setActiveTab('file')}
+        >
+          📂 Upload File
+        </button>
+        <button
+          className={`mode-tab ${activeTab === 'camera' ? 'active' : ''}`}
+          onClick={() => { setActiveTab('camera'); setShowCamera(true) }}
+        >
+          📷 Use Camera
+        </button>
+      </div>
 
       <div
         className={`upload-zone ${dragover ? 'dragover' : ''} ${preview ? 'has-preview' : ''}`}
-        onClick={() => !preview && fileInput.current?.click()}
+        onClick={() => !preview && activeTab === 'file' && fileInput.current?.click()}
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -126,9 +291,13 @@ function ImageUpload({ onAnalyze }) {
           </div>
         ) : (
           <>
-            <div className="upload-icon">📸</div>
-            <div className="upload-label">Drop your food image here</div>
-            <div className="upload-hint">or click to browse • JPG, PNG, WebP supported</div>
+            <div className="upload-icon">{activeTab === 'camera' ? '📷' : '📸'}</div>
+            <div className="upload-label">
+              {activeTab === 'camera' ? 'Click "Use Camera" above to snap a photo' : 'Drop your food image here'}
+            </div>
+            <div className="upload-hint">
+              {activeTab === 'file' ? 'or click to browse • JPG, PNG, WebP supported' : 'or switch to Upload File tab to browse'}
+            </div>
           </>
         )}
         <input
@@ -148,6 +317,13 @@ function ImageUpload({ onAnalyze }) {
           <span>🔬</span>
           Analyze Nutrition
         </button>
+      )}
+
+      {showCamera && (
+        <CameraCapture
+          onCapture={handleCameraCapture}
+          onClose={() => { setShowCamera(false); setActiveTab('file') }}
+        />
       )}
     </div>
   )
